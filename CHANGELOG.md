@@ -17,9 +17,9 @@
 ### 설치 · 업데이트
 - 재설치 금지. 엔진만 교체:
 
-  `ash
+  ```bash
   python skills/meeting-minutes/scripts/update_install.py --target ~/.claude/skills/meeting-minutes --apply
-  `
+  ```
 
 ---
 
