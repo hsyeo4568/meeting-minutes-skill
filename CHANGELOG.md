@@ -5,6 +5,24 @@
 
 ---
 
+## [2.0.2] — 2026-09-07
+
+**요약**
+1. Slack Canvas 발행 시 목록 안 중첩 >> / BlockQuote를 상위 bullet으로 내림 — canvases.create 실패 감소
+2. 공개 엔진에 scripts/publish_canvas.py 추가 (파일에서 본문 읽어 올림)
+
+### 변경
+- **Canvas publish** — prepare_markdown이 목록 내부 BlockQuote를 top-level bullet로 demote
+
+### 설치 · 업데이트
+- 재설치 금지. 엔진만 교체:
+
+  `ash
+  python skills/meeting-minutes/scripts/update_install.py --target ~/.claude/skills/meeting-minutes --apply
+  `
+
+---
+
 ## [2.0.1] — 2026-08-28
 
 **요약**
