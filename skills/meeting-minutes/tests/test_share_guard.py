@@ -20,6 +20,7 @@ import share_guard as G  # noqa: E402
 
 USER = "U0ACMEUSER01"
 BOT_DM = "D0BOTDMCHAN1"
+BOT_USER = "U0BOTAPP001"  # Slack app bot user (2026-08-31 files.info ACL)
 SELF_DM = "D0USERSAVED1"
 CANVAS = "F0TESTCANVAS"
 DRAFT = "r1650321974436598733"
@@ -31,6 +32,7 @@ def _canvas(**kw):
         "canvas_id": CANVAS,
         "destination": USER,
         "user_ids": [USER],
+        "access_user_ids": [USER],
         "claim_success": True,
     }
     base.update(kw)
@@ -101,12 +103,15 @@ def test_user_ids_only_empty_dest_is_blocked():
 
 def test_dest_check_before_create_does_not_require_canvas_id():
     """Dest share-check BEFORE Path create. canvas_id only after claim."""
-    v = G.check_plan(_canvas(canvas_id="", claim_success=False, destination=USER, user_ids=[USER]))
-    assert v == []
+    plan = _canvas(canvas_id="", claim_success=False, destination=USER, user_ids=[USER])
+    plan["canvas"].pop("access_user_ids", None)
+    assert G.check_plan(plan) == []
 
 
 def test_precreate_empty_dest_blocks_without_claiming_id():
-    v = G.check_plan(_canvas(canvas_id="", claim_success=False, destination="", user_ids=[USER]))
+    plan = _canvas(canvas_id="", claim_success=False, destination="", user_ids=[USER])
+    plan["canvas"].pop("access_user_ids", None)
+    v = G.check_plan(plan)
     assert G.CANVAS_MISSING_DEST in v
     assert G.CANVAS_MISSING_ID not in v
     assert G.CANVAS_FALSE_SUCCESS not in v
@@ -116,6 +121,67 @@ def test_missing_canvas_id_cannot_claim_success():
     v = G.check_plan(_canvas(canvas_id="", claim_success=True))
     assert G.CANVAS_MISSING_ID in v
     assert G.CANVAS_FALSE_SUCCESS in v
+
+
+# ---------------------------------------------------------------------------
+# 2026-08-31: canvas created once, URL recorded, files.info ACL was bot-only
+# ---------------------------------------------------------------------------
+
+def test_claim_success_bot_only_acl_is_blocked():
+    """Canvas F0BTV508K8C: bot-only access_user_ids + claim_success → 권한 없음."""
+    v = G.check_plan(_canvas(access_user_ids=[BOT_USER], claim_success=True))
+    assert G.CANVAS_USER_NOT_ON_ACL in v
+    assert G.CANVAS_FALSE_SUCCESS in v
+
+
+def test_cli_bot_only_acl_claim_exits_8(tmp_path, capsys):
+    """2026-08-31: claim_success + bot-only ACL is Exit 8. No Recreate, no URL-as-success."""
+    plan = _canvas(access_user_ids=[BOT_USER], claim_success=True)
+    p = tmp_path / "plan.json"
+    p.write_text(json.dumps(plan), encoding="utf-8")
+    code = G.main(["--plan", str(p)])
+    assert code == G.EXIT_BLOCKED
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is False
+    assert G.CANVAS_USER_NOT_ON_ACL in out["violations"]
+    assert G.CANVAS_FALSE_SUCCESS in out["violations"]
+
+
+def test_dest_check_before_create_does_not_require_access_user_ids():
+    """Pre-create dest share-check: ACL does not exist yet and must not be required."""
+    plan = _canvas(canvas_id="", claim_success=False, destination=USER, user_ids=[USER])
+    plan["canvas"].pop("access_user_ids", None)
+    assert "access_user_ids" not in plan["canvas"]
+    assert G.check_plan(plan) == []
+
+
+def test_good_dest_user_ids_and_user_on_acl_passes():
+    """Good dest + user_ids + live ACL containing slack_user_id still passes."""
+    v = G.check_plan(
+        _canvas(destination=USER, user_ids=[USER], access_user_ids=[USER], claim_success=True)
+    )
+    assert v == []
+
+
+def test_claim_success_empty_acl_is_blocked():
+    v = G.check_plan(_canvas(access_user_ids=[], claim_success=True))
+    assert G.CANVAS_USER_NOT_ON_ACL in v
+    assert G.CANVAS_FALSE_SUCCESS in v
+
+
+def test_cli_claim_success_omit_acl_key_exits_8(tmp_path, capsys):
+    """2026-08-31 hole: claim_success with no access_user_ids key is Exit 8."""
+    plan = _canvas()
+    del plan["canvas"]["access_user_ids"]
+    assert "access_user_ids" not in plan["canvas"]
+    p = tmp_path / "plan.json"
+    p.write_text(json.dumps(plan), encoding="utf-8")
+    code = G.main(["--plan", str(p)])
+    assert code == G.EXIT_BLOCKED
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is False
+    assert G.CANVAS_USER_NOT_ON_ACL in out["violations"]
+    assert G.CANVAS_FALSE_SUCCESS in out["violations"]
 
 
 def test_gmail_claim_without_draft_id_is_blocked():
@@ -156,7 +222,7 @@ def test_skipped_share_is_not_a_violation():
 # ---------------------------------------------------------------------------
 
 def test_merge_config_fills_ids(tmp_path):
-    plan = {"canvas": {"attempted": True, "canvas_id": CANVAS, "destination": USER, "user_ids": [USER], "claim_success": True}}
+    plan = {"canvas": {"attempted": True, "canvas_id": CANVAS, "destination": USER, "user_ids": [USER], "access_user_ids": [USER], "claim_success": True}}
     cfg = {"channels": {"slack_user_id": USER, "slack_bot_dm_id": BOT_DM}}
     merged = G.merge_config(plan, cfg)
     assert merged["slack_user_id"] == USER

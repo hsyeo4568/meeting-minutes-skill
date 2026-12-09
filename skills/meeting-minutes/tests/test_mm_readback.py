@@ -142,6 +142,30 @@ def test_strikethrough_marker_dropped_by_the_renderer_is_not_a_loss():
     assert RB.missing_lines("- ~~완료된 항목~~\n", "- 완료된 항목\n") == []
 
 
+def test_line_starting_with_a_decimal_is_not_read_as_an_ordered_list():
+    """Canvas drops the bullet, so `48.2%` leads the read-back line; `48.` is not a marker."""
+    sent = "    - 48.2%_FAKEVIN0000000001: 가상-0001 (ioniq9)\n"
+    back = "48.2%_FAKEVIN0000000001: 가상-0001 (ioniq9)\n"
+    assert RB.missing_lines(sent, back) == []
+
+
+def test_ordered_list_marker_with_a_space_is_still_stripped():
+    assert RB.normalize_line("1. 첫 항목") == "첫 항목"
+
+
+def test_thematic_break_is_decoration_not_content():
+    """Canvas draws `---` as a divider and reads it back as nothing (2026-12-08, F0CQC01JUJF)."""
+    sent = "## 핵심 논의\n- 항목\n\n---\n\n## 1. 안건\n- 결정 사항\n***\n"
+    back = "핵심 논의\n항목\n1. 안건\n결정 사항\n"
+    assert RB.missing_lines(sent, back) == []
+
+
+def test_dashes_that_are_not_a_rule_still_count():
+    """Only a bare run of 3+ marks is a rule; a bullet whose text starts with `--` keeps its content."""
+    assert RB.normalize_line("- -- 이전 값") == "-- 이전 값"
+    assert RB.missing_lines("- -- 이전 값\n", "다른 내용\n") == ["-- 이전 값"]
+
+
 # ---------------------------------------------------------------------------
 # mode selection
 # ---------------------------------------------------------------------------

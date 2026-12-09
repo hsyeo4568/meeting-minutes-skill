@@ -64,12 +64,12 @@ python scripts/dry_run.py              # config·profile 검증 → PASS 출력 
 
 ## 3. 선택 통합 (보유 시 자동화 향상, 미보유 시 파일 fallback)
 
-- 스킬이 시작 시 자동 감지 → 보유분만 사용. 전부 미설치여도 무방
+- Gmail·Slack Canvas는 MCP 감지하지 않음 — `publish_gmail_draft.py` / `publish_canvas.py` + 토큰(없으면 파일). qmd/ontology는 `config.tools` auto면 런타임 감지. 전부 미설치여도 무방
 
 | 통합 | 효과 | 비고 |
 |---|---|---|
-| **Gmail** | 정기회의 메일 *초안 자동 생성* | claude.ai Gmail 커넥터(누구나 가능). 미보유 시 메일 본문 `.md` 출력 |
-| **Slack Canvas** | Canvas 자동 생성·공유 | **작성자 bespoke 로컬 MCP** — 팀원 대부분 미보유. 미보유 시 Canvas 본문 `.md` 출력 |
+| **Gmail** | Drafts 초안 (`publish_gmail_draft.py`) | env `GMAIL_OAUTH_TOKEN` else `~/.claude/channels/gmail/.env`. 토큰 없으면 `.md`/`.eml` fallback, 임시보관함 아님. `--send` 없음. |
+| **Slack Canvas** | Canvas 자동 생성·공유 | `python scripts/publish_canvas.py` + env `SLACK_BOT_TOKEN` (else `~/.claude/channels/slack/.env`). 토큰 없으면 Canvas 본문 `.md` 출력. Slack MCP 탐색 금지. |
 | **qmd (검색 인덱싱)** | 회의록 검색 인덱싱 | bespoke 로컬 도구. 미보유 시 인덱싱 생략 |
 | **ontology (지식그래프)** | 결정사항 그래프 기록 | bespoke 로컬 도구. 미보유 시 phase 7 통째 생략 |
 | **Whisper (오디오 STT)** | 녹음파일 → 텍스트 | `pip install openai-whisper`(torch 포함이라 용량 큼). 텍스트/PDF만 사용 시 불필요 |

@@ -1,6 +1,6 @@
 # Meeting Minutes Writing Principles (generic engine)
 
-> This file is the compose pass for the work-folder draft. Profile `conventions.md` / `conventions-draft.md` specialize org voice.
+> When SKILL/profile is Hemingway-first, this file is not a parent compose pass (Hemingway uses conventions-draft.md / conventions.md — do not load this file at draft).
 > Methodology applied when composing meeting minutes body content. All proper nouns, paths, and concrete values use placeholders or neutral examples.
 > Style rules branch on a locale condition (`{{business_style}}`) — culture-specific writing conventions are not imposed as universal rules.
 > **This file covers only universal writing hygiene, independent of meeting type.** Meeting *form* (section order, categories, Action grouping, titles) belongs to profile `structure.md` (see §Section Order below). §3/§5/§6/§9 lean on *operational-meeting examples* — if they don't fit the meeting type, follow structure.md.
@@ -23,6 +23,7 @@ Sections: §1 context-link · §2 locale style · §3 segments · §4 assignee a
   - No [bracket] labels on sub-item headers.
   - **⚠️ Naturalness > compression (over-compression guard).** 개조식 means abbreviation, not coining new words. If noun-condensation produces **non-standard or awkward neologisms**, revert to natural phrasing. Real correction examples: 곤란→"예측 어려움", 부자연→"자연스럽지 않음", 유리론→"유리할 것으로 판단", "명확 진술"→"명확히 주장", "당장 착수 X"→"대기". Test: **if it sounds unnatural when read aloud, compression has failed** — invented two-syllable Sino-Korean words (e.g. 부자연, 곤란화) and symbol endings (X, △) are prohibited.
   - **Do not over-delete context.** Even short sentences must retain the premises needed for the conclusion to make sense (e.g. "V2G만 단독 운용중", "모빌리티 needs"). Cutting for brevity must not sever cause-and-effect — if it conflicts with §1 context linking, context linking wins.
+  - **Recording-first on deck/transcript conflict.** When materials and the transcript disagree, write the recording only. Do not write 자료 vs 녹취 comparison pairs or dual-cite sources. `[확인 필요]` only when the recording itself is unclear or self-contradictory, or an identifier is unverified. Include discussed deck-only facts without dual-cite; do not dump undiscussed PPT numbers.
   - **Preserve stance and hedging.** Proposals and wishes must not be compressed into assertions ("~하라고 전달" ✗ → "~하지 않으면 좋겠다는 의견" ✓). Do not upgrade a statement's certainty level (agreed/proposed/wished) during compression.
 - For other styles (e.g. narrative/bulleted-en): follow the conventions of that locale — the above constraints do not apply.
 - Common principles (locale-independent): one conclusion per agenda item, remove unnecessary modifiers, facts first. **However, if "remove unnecessary modifiers" strips naturally flowing Korean, that is over-compression — readability wins.**

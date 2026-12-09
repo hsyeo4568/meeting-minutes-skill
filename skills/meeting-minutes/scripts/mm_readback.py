@@ -27,14 +27,22 @@ SEMANTIC = "semantic"
 # `![](slack_date:2026-07-28)` / `![](type:value)` -> the value it wraps.
 _EMBED = re.compile(r"!\[\]\([a-z_]+:([^)]*)\)")
 # Leading list/quote/heading marks and an optional checkbox.
-_LEAD = re.compile(r"^[\s>]*(?:[-*+·]|\d+[.)])?\s*(?:\[[ xX]\])?\s*")
+# An ordered-list number needs a following space: without it, a line that
+# starts with a decimal like `48.2%` loses `48.` on one side only.
+_LEAD = re.compile(r"^[\s>]*(?:[-*+·]|\d+[.)](?=\s))?\s*(?:\[[ xX]\])?\s*")
 # Inline emphasis that renderers add or drop freely.
 _EMPHASIS = re.compile(r"\*\*|__|~~|`")
 _HEADING = re.compile(r"^#+\s*")
+# A thematic break (`---`, `***`, `___`, spaced or not) is drawn as a divider
+# and comes back with no text, so it carries no content to look for
+# (canvas read-back, 2026-12-08: three `---` lines reported as missing).
+_RULE = re.compile(r"^\s*([-*_])(?:\s*\1){2,}\s*$")
 
 
 def normalize_line(line: str) -> str:
     """Reduce a line to the content a reader would see, minus the decoration."""
+    if _RULE.match(line):
+        return ""
     # Emphasis first: `**Acme**` starts with a `*` that the list-marker
     # pattern would otherwise eat, leaving a stray `*`.
     out = _EMBED.sub(r"\1", line)

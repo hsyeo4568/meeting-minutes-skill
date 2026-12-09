@@ -1,0 +1,3 @@
+# mm_lint org labels — a line starting with one of these + ":" is a speaker label.
+# Read by scripts/mm_lint.py only (not boot-loaded). Fictional example profile.
+org_labels: [Platform, Devices, QA]

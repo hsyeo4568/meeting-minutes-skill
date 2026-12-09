@@ -42,6 +42,14 @@ _ROUTES = {
 }
 
 _MAX_EVIDENCE_PER_GROUP = 40
+_FLOOR_CHARS = 120
+_FLOOR_PAGES = 8
+_FLOOR_LINES = 40
+
+
+def _one_line(text: str, n: int = _FLOOR_CHARS) -> str:
+    s = " ".join((text or "").split())
+    return s if len(s) <= n else s[: n - 1] + "…"
 
 
 def route(ext: str) -> str | None:
@@ -148,7 +156,7 @@ def _digest_pptx(path: pathlib.Path) -> str:
                  if sh.has_text_frame and sh.text_frame.text.strip()]
         pictures = [sh.shape_type for sh in slide.shapes if sh.shape_type == 13]
         lines.append(f"\n## slide {i}")
-        lines.append("\n".join(texts) if texts else "_본문 텍스트 없음_")
+        lines.append(_one_line("\n".join(texts)) if texts else "_본문 텍스트 없음_")
         if pictures:
             lines.append(f"- images: {len(pictures)} — 도식 의미 미판독 (deep_read 별도 결정)")
     return "\n".join(lines)
@@ -158,16 +166,23 @@ def _digest_pptx(path: pathlib.Path) -> str:
 
 def _digest_docx(path: pathlib.Path) -> str:
     from markitdown import MarkItDown
-    return f"# {path.name} (markitdown)\n\n{MarkItDown().convert(str(path)).text_content}"
+    body = MarkItDown().convert(str(path)).text_content or ""
+    lines = body.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    kept = [_one_line(ln, 200) for ln in lines[:_FLOOR_LINES] if ln.strip()]
+    more = "" if len(lines) <= _FLOOR_LINES else f"\n…(+{len(lines) - _FLOOR_LINES} lines)"
+    return f"# {path.name} (markitdown floor)\n\n" + "\n".join(kept) + more
 
 
 def _digest_pdf(path: pathlib.Path) -> str:
     import fitz
     doc = fitz.open(str(path))
-    out = [f"# {path.name} — {doc.page_count} pages (text layer)"]
-    for i, page in enumerate(doc):
-        text = page.get_text().strip()
-        out.append(f"\n## p{i + 1}\n" + (text or "_텍스트 레이어 없음 — 스캔본 가능성_"))
+    n = min(doc.page_count, _FLOOR_PAGES)
+    out = [f"# {path.name} — {doc.page_count} pages (text floor, first {n})"]
+    for i in range(n):
+        text = doc[i].get_text().strip()
+        out.append(f"\n## p{i + 1}\n" + (_one_line(text, 400) if text else "_텍스트 레이어 없음 — 스캔본 가능성_"))
+    if doc.page_count > _FLOOR_PAGES:
+        out.append(f"\n…(+{doc.page_count - _FLOOR_PAGES} pages omitted)")
     return "\n".join(out)
 
 
@@ -187,7 +202,11 @@ def _digest_table(path: pathlib.Path) -> str:
 
 
 def _digest_text(path: pathlib.Path) -> str:
-    return f"# {path.name}\n\n{path.read_text(encoding='utf-8', errors='replace')}"
+    raw = path.read_text(encoding="utf-8", errors="replace")
+    lines = raw.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    kept = [_one_line(ln) for ln in lines[:_FLOOR_LINES] if ln.strip()]
+    more = "" if len(lines) <= _FLOOR_LINES else f"\n…(+{len(lines) - _FLOOR_LINES} lines)"
+    return f"# {path.name} (text floor)\n\n" + "\n".join(kept) + more
 
 
 _HANDLERS = {

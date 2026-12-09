@@ -72,6 +72,8 @@ Filename: `YYMMDD_<category>.md`. Richer than share_md — preserve all error co
 > 직전 N건(context_lookback) 회의에서 이어진 안건 요약 + 미해소 이슈 carry.
 
 ## 핵심 논의
+1. 안건 주제 (핵심 원인·수치)
+2. 다음 안건 주제 (핵심 원인·수치)
 
 ## 1. 안건 제목 (담당자)
 본문.
@@ -81,6 +83,8 @@ Filename: `YYMMDD_<category>.md`. Richer than share_md — preserve all error co
 ## Action Items
 (same structure as share_md, but internal mentions included)
 ```
+
+`## 핵심 논의` is a numbered index of what was discussed, in agenda order: one line per agenda, `N. <topic> (<key cause or figure>)`. No arrows, progress, actions or follow-ups there — those belong in the numbered agenda sections below. A profile may override.
 
 ### body_mode: `axis` (writing-principles §11)
 
@@ -114,6 +118,9 @@ Top-level three-section structure: `# 개요` / `# 논의 내용` / `# Action It
 - 일시 / 참석 / 안건 요약
 
 # 논의 내용
+1. 안건 주제 (핵심 원인·수치)
+2. 다음 안건 주제 (핵심 원인·수치)
+
 ## 1. 섹션 제목
 - 내용
 

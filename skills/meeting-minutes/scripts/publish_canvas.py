@@ -59,23 +59,82 @@ def load_token() -> str | None:
     return None
 
 
-def prepare_markdown(text: str) -> str:
-    """Canvas rejects nested `>>` and BlockQuote inside list items.
+_DEEP_HEADING = re.compile(r"^(#{4,6})[ \t]+(.*\S)[ \t]*$")
+_INDENTED_QUOTE = re.compile(r"^([ \t]+)>(\s?)(.*)$")
+_LIST_QUOTE = re.compile(
+    r"^([ \t]*)(?:[-*·]|\d+[.)])[ \t]+(\[[ xX]\][ \t]+)?>+[ \t]*(.*)$"
+)
+_AXIS_ITEM = re.compile(r"^(\d+)\)[ \t]+(.*\S)[ \t]*$")
+_BULLET = re.compile(r"^[ \t]*[-*+][ \t]+")
+_LIST_MARKER = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])[ \t]")
+_CONTINUATION = re.compile(r"^ +(\S.*)$")
 
-    Flatten `>>` → `>`. Demote indented `> …` (list-nested notes from `>>`)
-    to a top-level `- ` bullet so canvases.create never sees BlockQuote-in-list.
-    Content text is preserved; markers only.
+
+def _bold_heading(title: str) -> str:
+    text = title.strip()
+    if len(text) >= 4 and text.startswith("**") and text.endswith("**"):
+        return text
+    return f"**{text}**"
+
+
+def _plain_bullet(indent: str, box: str, body: str) -> str:
+    if box:
+        return f"{indent}- {box}{body}".rstrip()
+    if body:
+        return f"{indent}- {body}".rstrip()
+    return f"{indent}-"
+
+
+def _rewrite_canvas_line(line: str) -> str:
+    heading = _DEEP_HEADING.match(line)
+    if heading:
+        return _bold_heading(heading.group(2))
+    indented = _INDENTED_QUOTE.match(line)
+    if indented:
+        body = indented.group(3)
+        return f"- {body}" if body else "-"
+    listed = _LIST_QUOTE.match(line)
+    if listed:
+        return _plain_bullet(listed.group(1), listed.group(2) or "", listed.group(3))
+    axis_item = _AXIS_ITEM.match(line)
+    if axis_item:
+        return f"### {axis_item.group(1)}) {axis_item.group(2)}"
+    return line
+
+
+def _nest_continuation(line: str, bullet_col: int | None) -> tuple[str, int | None]:
+    """Indented plain text under a bullet → sibling sub-bullets of that bullet.
+
+    Returns the line and the content column of the last real bullet; the
+    column is kept across converted lines so `Q)`/`A)` stay siblings.
+    """
+    bullet = _BULLET.match(line)
+    if bullet:
+        return line, len(bullet.group(0))
+    cont = _CONTINUATION.match(line)
+    if cont and bullet_col is not None and not _LIST_MARKER.match(line):
+        return f"{' ' * bullet_col}- {cont.group(1)}", bullet_col
+    return line, None
+
+
+def prepare_markdown(text: str) -> str:
+    """Canvas rejects heading depth >= 4 and BlockQuote inside list items.
+
+    `####` and deeper → bold (Slack `canvas_creation_failed`, depth 4,
+    2026-09-30). Flatten `>>` → `>`. Demote indented `>` and a list item
+    whose body starts with `>`/`>>` to a `- ` bullet. Top-level `>` stays.
+    Top-level axis item `1) …` → `###` heading (Slack rejects "bullet within
+    numbered list"; a bold paragraph glued onto the previous bullet), and
+    indented plain lines (`①…`, `Q)`/`A)`) under a bullet → sub-bullets,
+    2026-11-27.
     """
     out = text.replace("\r\n", "\n").replace("\r", "\n")
     while ">>" in out:
         out = out.replace(">>", ">")
     lines: list[str] = []
-    for line in out.split("\n"):
-        m = re.match(r"^([ \t]+)>(\s?)(.*)$", line)
-        if m:
-            body = m.group(3)
-            lines.append(f"- {body}" if body else "-")
-            continue
+    bullet_col: int | None = None
+    for raw in out.split("\n"):
+        line, bullet_col = _nest_continuation(_rewrite_canvas_line(raw), bullet_col)
         lines.append(line)
     return "\n".join(lines)
 

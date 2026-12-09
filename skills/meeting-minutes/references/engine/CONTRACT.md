@@ -39,9 +39,9 @@ Profile-supplied (engine references them but does NOT hardcode values; profile f
 2. Speaker ID + clean — map speakers, strip fillers. `{{me}}` is the "I".
 3. Context-link + draft body — read prior 1-2 weeks of minutes, link each agenda to its source meeting, cross-check identifiers vs source-of-truth sheet.
 4. Per-category deliverables — apply `categories` matrix (output-templates.md).
-5. Share routing — per category: share_md / canvas / gmail. Missing tool -> file fallback.
+5. Share routing — per category: share_md / canvas / gmail. Missing token/tool -> file fallback.
 6. Canonical save — write the authoritative copy to the configured store (config.paths.vault — a notes vault / docs folder / wiki; org-dependent) with config.vault_frontmatter. Optional: index (qmd) if available.
-6.5. Topic sync — optional; only if config.paths.topics_moc is set: append meeting evidence lines to matching topic notes (append-only). Skip entirely if the key is absent.
+6.5. Topic sync — optional; only if config.paths.topics_moc is set, then **enforced**: ship blocks completion (blocking ledger item per uncited topic) until each matching topic note cites the minutes (append-only) or is waived as noise. Skip entirely if the key is absent.
 7. Knowledge-graph update — record decisions/relations if tools.ontology available; else skip entirely (optional add-on, not required for a valid run).
 
 ## Degradation principle (gate #2 — checklist, read-through of SKILL.md)
@@ -51,7 +51,7 @@ errors out. profile=null -> skip domain/contact cross-checks, proceed with place
 
 | tool absent | behavior |
 |---|---|
-| slack_mcp | don't post; write canvas body to `.md` + "paste manually" note |
+| slack token | don't post; write canvas body to `.md` + "paste manually" note (`publish_canvas.py` exit 2 `no_token`). Do not hunt Slack MCP. |
 | gmail_mcp | don't draft; write subject+to/cc+body to `.md` (or `.eml`) for manual send |
 | qmd | skip embed; print "indexing skipped" |
 | ontology | skip phase 7 |

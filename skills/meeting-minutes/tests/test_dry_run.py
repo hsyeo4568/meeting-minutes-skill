@@ -57,6 +57,7 @@ _SAMPLE_CFG = {
         "slack_channel_id": "C000",
         "slack_user_id": "U000",
         "slack_url_base": "https://slack.com",
+        "slack_bot_dm_id": "D000",
     },
     "locale": {"language": "ko", "business_style": "korean-gaejosik"},
     "categories": {"daily": {"share_md": True, "canvas": "optional"}},
@@ -79,6 +80,12 @@ def test_build_tokmap_values():
     assert tokmap["me"] == "Alex"
     assert tokmap["project_slug"] == "acme"
     assert tokmap["slack_workspace_id"] == "T000"
+
+
+def test_build_tokmap_maps_bot_dm_id_used_by_share_guard_docs():
+    """SKILL.md / RUNTIME-PROTOCOL name {{slack_bot_dm_id}}; dry-run reported it
+    UNRESOLVED (2026-12-04) though config.channels has it."""
+    assert DR.build_tokmap(_SAMPLE_CFG)["slack_bot_dm_id"] == "D000"
 
 
 # ---------------------------------------------------------------------------

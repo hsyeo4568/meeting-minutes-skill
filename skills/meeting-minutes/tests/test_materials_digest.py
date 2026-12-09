@@ -121,3 +121,17 @@ def test_load_deck_engine_ignores_sibling_without_capability(tmp_path):
     (skill / "references" / "engine" / "extract.py").write_text("def other(): pass\n",
                                                                encoding="utf-8")
     assert MD._load_deck_engine(hub=hub) is None
+
+
+def test_text_digest_is_floor_not_full_copy(tmp_path):
+    src = tmp_path / "long.txt"
+    marker = "UNIQUE_BODY_LINE_THAT_MUST_NOT_ALL_COPY"
+    src.write_text("\n".join(f"{marker} {i} " + ("x" * 80) for i in range(200)), encoding="utf-8")
+    outdir = tmp_path / "_digest"
+    outdir.mkdir()
+    status, detail = MD.digest_file(src, outdir)
+    assert status == "ok"
+    digest = (outdir / "long.digest.md").read_text(encoding="utf-8")
+    raw = src.read_text(encoding="utf-8")
+    assert len(digest) < len(raw) // 2
+    assert marker + " 199" not in digest

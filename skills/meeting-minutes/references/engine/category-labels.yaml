@@ -1,0 +1,9 @@
+# Committed id → Korean canvas label. config.yaml is not the source.
+# categories.<id>.label in a local config overrides these strings.
+daily: 데일리 이슈
+regular: 정기회의
+report: 운영 리포트
+external: 외부협의
+verification: 검증
+workshop: 워크샵
+internal: 내부 조율

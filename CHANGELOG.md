@@ -5,6 +5,58 @@
 
 ---
 
+## [2.1.0] — 2026-12-09
+
+**요약**
+1. 준비·발행을 스크립트가 순서대로 처리 → `mm_prep.py`가 분류·직전 회의·작성 지시·저장 경로를 한 번에 산출, `mm_run.py ship`이 승인 스냅샷 기준 Canvas → 볼트 → Gmail 발행
+2. 초안 제시 전 `mm_lint.py` 점검 + 첫 초안(v0) 보존 → 승인 때 초안 대비 수정량 자동 기록
+3. 초안 작성 = 작성 서브에이전트(`hemingway`) 우선. 없으면 세션 에이전트가 같은 파일 하나를 쓰고, 대체 사실을 먼저 알림 (v2.0.1 방식 변경)
+4. 공개 사본 누출 게이트 복구 (8/24 이후 차단) → 테스트 고유명사 가상 이름 교체, 비공개 프로필 전용 테스트는 공개본에서 건너뜀
+
+### 추가
+- `scripts/mm_prep.py` — 분류, 직전 회의 발췌, 작성 지시(`hemingway_task`), 작업 MD·볼트 경로를 JSON 하나로 출력. 카테고리별 필수 필드·밀도 포함
+- `scripts/mm_ship.py` (`mm_run.py ship`) — 승인 스냅샷만으로 Canvas → 볼트 → Gmail 발행. 산출물마다 gate → record → verify
+- `scripts/publish_gmail_draft.py` — Gmail API로 초안만 생성 (발송 안 함). 파일·.eml만 남은 상태는 완료 아님. 토큰 없을 때만 파일 fallback
+- `scripts/mm_lint.py` — 초안 결정론 점검, error 있으면 exit 1
+  - error: 화자 라벨(`(조직):` 등), 한 안건 3줄 이상 발언 로그, 분수와 안 맞는 비율, 날짜와 안 맞는 요일, AI 냄새 표현
+  - warn: 행두 `조직:` 1줄, 시각 `HH시` / info: `[확인 필요]` → 질문 묶음
+  - 조직명 → `profiles/<p>/lint.yaml`
+- `scripts/mm_edit_log.py` — `mm_run.py draft`로 v0 보존, `approve` 때 초안→승인본 유사도·추가/삭제 줄을 `.mm/edit_log.jsonl`에 기록
+- `scripts/mm_frontmatter.py` — 볼트 정본 frontmatter를 YAML로 작성·검증 (빈 `description`이 다음 키로 밀리는 문제 차단)
+- `scripts/mm_topics.py` — `paths.topics_moc` 설정 시 주제 노트 동기화를 ship 게이트로 강제. 회의록이 건드린 주제가 회의록을 인용하지 않으면 exit 7, `noise:` 사유로만 면제
+- `references/engine/category-labels.yaml`, `profiles/example-acme/lint.yaml`
+
+### 변경
+- **초안** — 전 카테고리 작성 서브에이전트 우선, 부모는 직전 회의 발췌·경로만 전달. 시계열 → `conventions-draft.md`만, 축 → `conventions.md`. 서브에이전트 없으면 `본문 작성: parent fallback` 먼저 출력 후 세션 에이전트가 1회 작성
+- **직전 회의 연계** — 직전 `## 이전 회의 연계` + 직전 회의 미완 Action(carry 후보, 담당 표기). `categories.<cat>.lookback_also`로 출처 추가 (예: 데일리 ← 직전 정기)
+- **핵심 논의** — 번호 붙인 한 줄 색인
+- **녹취 우선** — 자료와 녹취가 다르면 녹취만 기록, 자료/녹취 비교쌍 금지 (PROMPT-ONLY 포함)
+- **공유 메일 분리** — `gmail: false` + profile에 해당 카테고리 메일 절이 있으면 → ship 뒤 스냅샷 기준으로 공유 메일 따로 작성, 사용자 확인 후 Gmail 초안 1회
+
+### 수정
+- Slack이 거부하거나 깨뜨리는 Canvas 마크다운 정규화, `---` 구분선을 본문 누락으로 판정하던 문제
+- read-back이 소수로 시작하는 줄의 `48.`을 지우던 문제
+- dry-run이 `{{slack_bot_dm_id}}`를 미해결로 보고 FAIL하던 문제
+- Gmail 생성 오류 → `api_error` 반환. 파일 fallback은 토큰 없을 때만
+- 볼트 컴파일이 주제 노트 `last_updated`를 올리면 주제 동기화 게이트가 그냥 통과하던 문제 → 날짜 대신 회의록 인용 여부로 판정
+
+### 삭제
+- `scripts/mm_schema.py`, `scripts/transcript_handoff.py`, `scripts/verify_degradation.py`와 각 테스트 → 엔진에서 더 이상 사용 안 함
+- `tests/test_engine_contract.py`, `tests/test_mm_ontology_runner.py` → 원본 저장소에서 정리된 테스트
+- `profiles/example-acme/conventions-draft.md` → 예시 profile은 `conventions.md` 하나
+
+### 설치 · 업데이트
+- 재설치 금지. 엔진만 교체:
+
+  ```bash
+  python skills/meeting-minutes/scripts/update_install.py --target ~/.claude/skills/meeting-minutes --apply
+  ```
+
+
+STT 변경 없음 (테스트 예시 용어만 교체).
+
+---
+
 ## [2.0.2] — 2026-09-07
 
 **요약**

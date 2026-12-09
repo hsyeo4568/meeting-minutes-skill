@@ -1463,7 +1463,7 @@ def test_sections_with_target_returns_fewer_bytes_and_keeps_hit_token(tmp_path):
 
 
 def test_sections_hit_rows_ignore_context_substrings(tmp_path):
-    """입장에서는/정상적으로 must not keep 입찰/정산; 소카 variant keeps 파일럿카."""
+    """입장에서는/정상적으로 must not keep 입찰/정산; 모빌가 variant keeps 모빌카."""
     glossary = tmp_path / "g.md"
     glossary.write_text(
         "## 1. STT\n"
@@ -1471,17 +1471,17 @@ def test_sections_hit_rows_ignore_context_substrings(tmp_path):
         "|------|------|\n"
         "| **입찰** | 입장(문맥) |\n"
         "| **정산** | 정상(문맥) |\n"
-        "| **파일럿카** | 소카, 쇼카 |\n"
+        "| **모빌카** | 모빌가, 모비카 |\n"
         "| **V2G** | UNIQUE_MISS_VARIANT_d41d |\n"
         "## 2. x\n## 7. 인명\n홍길동\n## 8. 담당\n조직A\n## 9. end\n",
         encoding="utf-8")
     target = tmp_path / "t.txt"
-    target.write_text("입장에서는 정상적으로 소카를 확인\n", encoding="utf-8")
+    target.write_text("입장에서는 정상적으로 모빌가를 확인\n", encoding="utf-8")
     hits = run_stamp(["sections", str(glossary), str(target)])
     assert hits.returncode == 0, hits.stderr
     assert "입찰" not in hits.stdout
     assert "정산" not in hits.stdout
-    assert "파일럿카" in hits.stdout
+    assert "모빌카" in hits.stdout
     assert "UNIQUE_MISS" not in hits.stdout
 
 

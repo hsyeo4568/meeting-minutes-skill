@@ -5,7 +5,8 @@ Turns the MD-first approval rules from prose into exit codes. The agent may only
 publish a body it received from `gate`, and only `verify` (read-back) can call an
 artifact done.
 
-    approve  snapshot the approved work MD, take the lease
+    draft    keep the first draft (draft_v0) so approve can log the user's edits
+    approve  snapshot the approved work MD, take the lease, log draft→approved edit
     gate     re-hash before EVERY artifact -> create | readback (exit 3 = stop)
     record   re-hash again, store what was actually sent
     verify   compare the read-back against what was sent (exit 4 = not synced)
@@ -33,8 +34,10 @@ import stat
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import mm_edit_log  # noqa: E402
 import mm_readback  # noqa: E402
 import mm_state as S  # noqa: E402
+import publish_canvas  # noqa: E402
 import share_guard  # noqa: E402
 
 try:
@@ -294,10 +297,35 @@ def cmd_approve(a) -> int:
     write_mirror(ws, doc_id, run_id, "approved")
     ws.log(doc_id=doc_id, run_id=run_id, event="approve", impact="none",
            detail=f"plan={plan} sha={manifest['source_sha256'][:8]}")
+    edit = record_edit_safely(ws, doc_id, run_id, source)
     emit({"lease": lease, "doc_id": doc_id, "run_id": run_id, "plan": plan,
           "source_sha256": manifest["source_sha256"],
-          "snapshot_path": str(snapshot), "supersedes": manifest["supersedes"]},
+          "snapshot_path": str(snapshot), "supersedes": manifest["supersedes"],
+          "edit": edit},
          f"approved {ws.doc.name} -> {run_id}; derive every artifact from snapshot_path only")
+    return 0
+
+
+def record_edit_safely(ws: Workspace, doc_id: str, run_id: str, source: str) -> dict | None:
+    """The lease is already taken: an edit-log failure is reported, never fatal."""
+    try:
+        return mm_edit_log.record_edit(ws.root, run_id, source, ws.doc)
+    except (OSError, ValueError) as exc:
+        ws.log(doc_id=doc_id, run_id=run_id, event="edit_log_failed", impact="none",
+               detail=f"{type(exc).__name__}: {exc}")
+        return {"error": f"{type(exc).__name__}: {exc}"}
+
+
+def cmd_draft(a) -> int:
+    """Keep the first draft so approve can measure the user's edits against it."""
+    cfg = load_config(a.config)
+    ws = Workspace(a.doc, runtime_opt(cfg, "state_dir", DEFAULT_STATE_DIR))
+    if not ws.doc.is_file():
+        raise S.ConfigError(f"no work MD at {ws.doc}")
+    store = mm_edit_log.reset_draft if a.reset else mm_edit_log.capture_draft
+    result = store(ws.doc, ws.root)
+    verb = "captured" if result["captured"] else "kept existing"
+    emit(result, f"draft v0 {verb}: {result['draft_path']}")
     return 0
 
 
@@ -398,13 +426,75 @@ def cmd_share_check(a) -> int:
 _HEADING = re.compile(r"^(#{1,6})\s+(.*\S)\s*$")
 _BULLET = re.compile(r"^\s*(?:[-*·]|\d+[.)])\s+")
 _UNMENTIONED = "금일 미언급"
-_DEFAULT_GREETING = "안녕하세요."
-_DEFAULT_CLOSING = "감사합니다."
+# Recipient names belong in the private config (gmail_envelope.greeting), not here.
+_DEFAULT_GREETING = "안녕하세요. {{org}} {{me}}입니다."
+_DEFAULT_CLOSING = "감사합니다.\n{{me}} 드림."
 _CAT_LABEL = {
     "daily": "Daily 이슈 회의록",
     "regular": "정기 회의록",
     "workshop": "워크샵 회의록",
 }
+_LABELS_YAML = (
+    pathlib.Path(__file__).resolve().parent.parent
+    / "references" / "engine" / "category-labels.yaml"
+)
+_DEFAULT_CANVAS_TITLE = "{{project_name}} {{label}} ({{M/D}})"
+_LABELS_CACHE: dict | None = None
+
+
+def load_category_labels() -> dict[str, str]:
+    """Committed id → label. Missing file is empty; missing id is fail-closed."""
+    global _LABELS_CACHE
+    if _LABELS_CACHE is not None:
+        return _LABELS_CACHE
+    if yaml is None:
+        raise S.ConfigError("PyYAML not installed (pip install pyyaml)")
+    if not _LABELS_YAML.is_file():
+        _LABELS_CACHE = {}
+        return _LABELS_CACHE
+    raw = yaml.safe_load(_LABELS_YAML.read_text(encoding="utf-8")) or {}
+    if not isinstance(raw, dict):
+        raise S.ConfigError(f"{_LABELS_YAML.name}: expected a mapping")
+    _LABELS_CACHE = {str(k): str(v).strip() for k, v in raw.items() if str(v).strip()}
+    return _LABELS_CACHE
+
+
+def category_label(cfg: dict, category: str) -> str:
+    """Korean label for a category id. No English `{id} 회의록` fallback."""
+    row = (cfg.get("categories") or {}).get(category) or {}
+    if isinstance(row, dict):
+        override = str(row.get("label") or "").strip()
+        if override:
+            return override
+    label = load_category_labels().get(category) or ""
+    if not label:
+        raise S.ConfigError(f"no canvas label for category {category!r}")
+    return label
+
+
+def canvas_title(cfg: dict, category: str, date: str) -> str:
+    """Publish title: `{{project_name}} {{label}} ({{M/D}})`. Fail-closed on label."""
+    label = category_label(cfg, category)
+    row = (cfg.get("categories") or {}).get(category) or {}
+    pattern = _DEFAULT_CANVAS_TITLE
+    if isinstance(row, dict) and row.get("canvas_title_pattern"):
+        pattern = str(row["canvas_title_pattern"])
+    elif cfg.get("canvas_title_pattern"):
+        pattern = str(cfg["canvas_title_pattern"])
+    md = ""
+    m = re.match(r"(\d{4})-(\d{1,2})-(\d{1,2})", (date or "").strip())
+    if m:
+        md = f"{int(m.group(2))}/{int(m.group(3))}"
+    name = str(((cfg.get("project") or {}).get("name")) or "").strip()
+    filled = _fill(str(pattern), {
+        "project_name": name,
+        "label": label,
+        "M/D": md,
+        "date": (date or "").strip(),
+    })
+    filled = re.sub(r"\s+", " ", filled).strip()
+    filled = re.sub(r"\(\s*\)", "", filled).strip()
+    return filled
 
 
 def _flatten_gt(text: str) -> str:
@@ -453,6 +543,8 @@ def _kind(level: int, title: str) -> str:
     t = title.strip()
     if re.match(r"^개요$", t):
         return "overview"
+    if "이전 회의" in t or "연계 맥락" in t or t.startswith("전일 정기"):
+        return "lookback"
     if re.match(r"^핵심\s*논의$", t):
         return "disc_banner"
     if re.match(r"^\d+\.", t):
@@ -461,8 +553,6 @@ def _kind(level: int, title: str) -> str:
         return "actions"
     if t == "일정" or t.startswith("일정 "):
         return "schedule"
-    if t.startswith("이전 회의"):
-        return "overview"
     if level == 1:
         return "title"
     return "keep"
@@ -472,7 +562,8 @@ def _join(parts: list[str]) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(parts)).strip()
 
 
-def _bucket(blocks: list[tuple[int, str, str]]) -> tuple[list[str], list[str], list[str], list[str], str]:
+def _bucket(blocks: list[tuple[int, str, str]], omit_lookback: bool = True
+            ) -> tuple[list[str], list[str], list[str], list[str], str]:
     overview, discussion, actions, schedule = [], [], [], []
     title = ""
     bucket = "overview"
@@ -489,6 +580,13 @@ def _bucket(blocks: list[tuple[int, str, str]]) -> tuple[list[str], list[str], l
         if kind == "title":
             title = heading
             bucket = "overview"
+            if content.strip():
+                overview.append(content)
+            continue
+        if kind == "lookback":
+            if omit_lookback:
+                continue
+            overview.append(f"{'#' * min(level, 2)} {heading}")
             if content.strip():
                 overview.append(content)
             continue
@@ -531,10 +629,12 @@ def _section(heading: str, body: str) -> str:
     return f"{heading}\n{body}" if body else heading
 
 
-def render_canvas(snap: str, category: str) -> tuple[str, str]:
+def render_canvas(snap: str, category: str, omit_lookback: bool = True,
+                  cfg: dict | None = None) -> tuple[str, str]:
     meta, body = _split_fm(snap)
     body = _strip_unmentioned(_flatten_gt(body.replace("\r\n", "\n").replace("\r", "\n")))
-    overview, discussion, actions, schedule, title = _bucket(_blocks(body))
+    overview, discussion, actions, schedule, title = _bucket(
+        _blocks(body), omit_lookback=omit_lookback)
     chunks = [
         _section("# 개요", _join(overview)),
         _section("# 논의 내용", _join(discussion)),
@@ -543,10 +643,12 @@ def render_canvas(snap: str, category: str) -> tuple[str, str]:
     sched = _join(schedule)
     if sched:
         chunks.append(_section("# 일정", sched))
-    md = _md_date(meta, title)
-    label = _CAT_LABEL.get(category, f"{category} 회의록")
-    canvas_title = title or (f"{label} ({md})" if md else label)
-    return "\n\n".join(chunks).strip() + "\n", canvas_title
+    date = (meta.get("date") or "").strip()
+    title_str = canvas_title(cfg or {}, category, date)
+    rendered = publish_canvas.prepare_markdown("\n\n".join(chunks).strip() + "\n")
+    if not rendered.endswith("\n"):
+        rendered += "\n"
+    return rendered, title_str
 
 
 def _md_date(meta: dict, title: str) -> str:
@@ -590,7 +692,7 @@ def _subject(env: dict, cfg: dict, category: str, md: str, tokens: dict[str, str
         else:
             filled = filled.replace(" (M/D)", "").replace("(M/D)", "").replace("M/D", "")
         return filled.strip()
-    label = _CAT_LABEL.get(category, f"{category} 회의록")
+    label = _CAT_LABEL.get(category) or category_label(cfg, category)
     name = str((cfg.get("project") or {}).get("name") or "").strip()
     core = f"[{name}] {label}" if name else label
     return f"{core} ({md})" if md else core
@@ -652,16 +754,21 @@ def cmd_render_share(a) -> int:
              "BLOCKING: snapshot does not match approved hash")
         raise S.HashMismatch("snapshot does not match approved hash")
     category = manifest.get("category") or "daily"
-    canvas_body, canvas_title = render_canvas(snap_text, category)
+    canvas_body, canvas_title_str = render_canvas(
+        snap_text, category, omit_lookback=True, cfg=cfg)
+    gmail_src = canvas_body
+    if category == "regular":
+        gmail_src, _ = render_canvas(
+            snap_text, category, omit_lookback=False, cfg=cfg)
     gmail_body, gmail_subject = render_gmail(
-        canvas_body, snap_text, cfg, category, canvas_title)
+        gmail_src, snap_text, cfg, category, canvas_title_str)
     out_dir = ws.run_dir(run_id) / "rendered"
     canvas_path = out_dir / "canvas.md"
     gmail_path = out_dir / "gmail.md"
     S._atomic_write(canvas_path, canvas_body)
     S._atomic_write(gmail_path, gmail_body)
     emit({"canvas_path": str(canvas_path), "gmail_path": str(gmail_path),
-          "canvas_title": canvas_title, "gmail_subject": gmail_subject,
+          "canvas_title": canvas_title_str, "gmail_subject": gmail_subject,
           "snapshot_path": str(snapshot)},
          f"rendered share bodies from {snapshot.name}")
     return 0
@@ -782,6 +889,12 @@ def cmd_manual(a) -> int:
     ws.save_manifest(manifest)
     emit({"manual_required": items}, f"{len(items)} manual item(s) on {run_id}")
     return 0
+
+
+def cmd_ship(a) -> int:
+    """Delegate to mm_ship.cmd_ship — hash/lease/gate/record/verify/close unchanged."""
+    import mm_ship as SH
+    return SH.cmd_ship(a)
 
 
 def cmd_close(a) -> int:
@@ -966,6 +1079,11 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--include-optional", action="store_true")
     ap.set_defaults(func=cmd_approve)
 
+    dr = common(sub.add_parser("draft"), lease=False)
+    dr.add_argument("--reset", action="store_true",
+                    help="replace draft v0 (redraft from scratch, not user edits)")
+    dr.set_defaults(func=cmd_draft)
+
     g = common(sub.add_parser("gate"))
     g.add_argument("--artifact", required=True)
     g.set_defaults(func=cmd_gate)
@@ -1026,6 +1144,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     rs = common(sub.add_parser("render-share"), lease=False)
     rs.set_defaults(func=cmd_render_share)
+
+    sh = common(sub.add_parser("ship"), lease=False)
+    sh.add_argument("--user-go", action="store_true")
+    sh.add_argument("--already-approved", action="store_true")
+    sh.add_argument("--lease")
+    sh.set_defaults(func=cmd_ship)
     return p
 
 

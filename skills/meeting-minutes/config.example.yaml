@@ -22,8 +22,10 @@ paths:
 # Keys are category ids; values are deliverable flags. gmail: true|false|optional.
 # context_lookback = 직전 회의 얕은-스캔 개수 상한(prior-meeting shallow-scan cap; 전문 재독 아님).
 # 시간창("1~2주") 대신 개수 cap — 데일리는 매일 열려 시간창이 폭증. 미해소 이슈는 cap 초과해도 추적.
-# body_mode = 본문 구성 방식 (engine writing-principles §11). chronological(default)=발생 순 안건 나열 /
+# body_mode = 본문 구성 방식 (profiles structure.md). chronological(default)=발생 순 안건 나열 /
 # axis=논의 축으로 재분류·재배치. 짧은 운영회의는 chronological, 심화·다자 논의는 axis.
+# lookback_also = 같은 카테고리 외에 `carry 후보`(미완 Action)를 가져올 카테고리. 예: daily ← 직전 regular.
+# Speaker-label lint org names live in profiles/<p>/lint.yaml (org_labels), not here (boot budget).
 categories:
   daily:
     detail_md: true
@@ -31,8 +33,9 @@ categories:
     canvas: false
     gmail: optional
     vault: true
-    context_lookback: 3
+    context_lookback: 1
     body_mode: chronological
+    lookback_also: [regular]
     # Copy these keys into gitignored config.yaml. Share must NOT reread a gold sent mail for daily.
     gmail_envelope:
       subject_pattern: "[{{project_name}}] Daily minutes (M/D)"
@@ -40,8 +43,8 @@ categories:
       cc: ["<a@example.com>"]
       greeting: "<Honorific>,\nHello. {{org}} {{me}}.\n"
       closing: "Reply with corrections.\n{{me}}"
-  regular:  { detail_md: false, share_md: false, canvas: true,  gmail: true,     vault: true, context_lookback: 3, body_mode: chronological }
-  workshop: { detail_md: false, share_md: false, canvas: true,  gmail: optional, vault: true, context_lookback: 2, body_mode: axis }
+  regular:  { detail_md: false, share_md: false, canvas: true,  gmail: true,     vault: true, context_lookback: 1, body_mode: chronological }
+  workshop: { detail_md: false, share_md: false, canvas: true,  gmail: optional, vault: true, context_lookback: 1, body_mode: axis }
 
 # Meeting materials comprehension (pipeline phase 1.5). Omit the whole block to skip the phase
 # (the engine then falls back to plain structured extraction of attached slides).
@@ -63,6 +66,8 @@ channels:
   slack_user_id: "<UXXXXXXXX>"       # {{slack_user_id}} — your DM target for review canvases
   slack_url_base: "https://<workspace>.slack.com"  # {{slack_url_base}}
   slack_bot_dm_id: ""                # {{slack_bot_dm_id}} — Slack *app* DM. NEVER a canvas destination (user cannot open those canvases)
+  # Canvas publish token is NOT stored here. publish_canvas.py reads env SLACK_BOT_TOKEN
+  # else ~/.claude/channels/slack/.env (SLACK_BOT_TOKEN=). Never put a real token in this file.
   # Per-artifact publish traits (nested values; the flat keys above are Slack connection ids).
   # editable: false = the channel cannot be updated in place, so re-publishing leaves an orphan.
   # After a source edit, mm_run mints a BLOCKING manual item for every non-editable artifact
@@ -89,11 +94,13 @@ runtime:
                          # (manifest.json + runs.jsonl are always kept)
 
 # Tool availability. auto = detect at runtime; on/off = force. Missing tool -> file fallback (never fail).
+# Canvas share does not use slack_mcp — python scripts/publish_canvas.py + SLACK_BOT_TOKEN (never a real token here).
+# slack_mcp stays off: do not auto-detect Slack MCP / Canvas.
 tools:
-  slack_mcp: auto
-  gmail_mcp: auto
-  qmd: auto
-  ontology: auto
+  slack_mcp: off
+  gmail_mcp: off
+  qmd: off
+  ontology: off
 
 locale:
   # language/business_style = 본문 *문체* 지침. 산출물 헤더 문자열은 한국어 기본 — headers 맵으로 오버라이드.

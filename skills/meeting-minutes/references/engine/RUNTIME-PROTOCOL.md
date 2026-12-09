@@ -71,7 +71,7 @@ Out-of-band commands:
 | 5 | lock held by another owner | another session is publishing this doc. Stop; `status` still works |
 | 6 | illegal transition | the step is out of order (e.g. `record` without a `gate`) |
 | 7 | completeness check failed | `close` found unverified artifacts or open blocking manual items |
-| 8 | **share blocked** | dest missing, dest is `{{slack_bot_dm_id}}`, `user_ids` omitted, or Gmail claimed without a confirmed draft id. Do **not** Recreate. Fix dest (`destination: {{slack_user_id}}`) and dest-check again, or write `.eml`. No second `create_canvas` after approve. Do not report 완료 |
+| 8 | **share blocked** | dest missing, dest is `{{slack_bot_dm_id}}`, `user_ids` omitted, `canvas.user_not_on_acl` (omit/empty/bot-only ACL), or Gmail claimed without a confirmed draft id. Do **not** Recreate. After one create: `access.set` + DM is already in `publish_canvas.py`; if still not on ACL / not `openable`, stop — dest-check is not the post-create remedy. Or write `.eml`. No second `canvases.create` after approve. Do not report 완료 |
 
 ## Rules for the agent
 
@@ -79,14 +79,14 @@ Out-of-band commands:
    context, not the file you re-read yourself. The snapshot is immutable; your context is not.
    **Remap form only** (canvas headings, vault frontmatter, gmail 존댓말). Do not reload
    transcript, materials, glossary, contacts, or writing-principles at share time.
-2. **Created is not done.** Dest share-check Exit 8 before `create_canvas`. Show Canvas URL only after dest-check 0, one create, and `canvas_id`. Then vault. Do not say 완료 until `verify` returns 0.
-   **`--readback-file` must hold the bytes the tool gave back** — fetch the artifact (`list_drafts`,
-   `read_canvas`, re-read the file) and feed *that*. Deriving the read-back from the body you sent
+2. **Created is not done.** Dest share-check Exit 8 before `publish_canvas.py`. Show Canvas URL only after dest-check 0, one create, `access.set` + DM, live ACL `access_user_ids` includes `{{slack_user_id}}`, and `openable`. Then vault. Do not say 완료 until `verify` returns 0.
+   **`--readback-file` must hold the bytes read back from the channel** — fetch the artifact (`list_drafts`, publisher stripped HTML text, re-read the file) and feed *that*. Deriving the read-back from the body you sent
    makes `verify` compare the sent text with a copy of itself: it passes every time and proves
    nothing. Measured 2026-07-29 — two gmail `verify`s passed on a reconstruction of the sent body,
    so the gate gave no delivery assurance at all. If a channel's response cannot be written to disk
    mechanically, say so in the closing summary instead of manufacturing a read-back; a named gap
-   beats a green light that means nothing.
+   beats a green light that means nothing. Canvas: `files.info` `url_private_download` HTML may be
+   stripped to text for semantic verify only — never vault-embed that HTML. Do not require MCP read.
 3. **Never retry by re-creating.** After any tool error, log it with `fail`, then run `gate`
    again — it returns `action: readback` when an id was already recorded.
 4. **A blocking exit is a stop.** Do not run later phases (canonical save, index, topic sync,

@@ -32,7 +32,8 @@
 - 폴더 → 덱·시트 포함 읽기, 분량 한도 초과 시 질문
 
 - 작업 폴더 첫 회의록 → 파일 하나
-- 세션 에이전트 → profile 표기 규칙 + writing-principles로 1회 작성
+- 작성 서브에이전트(`hemingway`) 있으면 그것이, 없으면 세션 에이전트가 1회 작성 → 대체 시 `parent fallback` 먼저 알림
+- 초안 제시 전 → `mm_lint.py` 점검, 첫 초안(v0) 보존 → 승인 때 수정량 기록
 - 초안 후 재작성 단계 없음
 - 형제 재작성 파일 없음
 
@@ -157,8 +158,7 @@ Copy-Item -Recurse skills\stt-transcript-fix "$HOME\.claude\skills\"
 - `config.example.yaml` 기본 profile 경로 → `profiles/_template`
 
 - 온보딩 → `profiles/<우리팀>/`에 `structure.md`, `contacts.md`, `domain-glossary.md`, `conventions.md` 생성
-- `conventions-draft.md` 생성 안 함
-- 그 파일 위치 → [`profiles/example-acme/`](skills/meeting-minutes/profiles/example-acme/)
+- `conventions-draft.md` 생성 안 함 → 필요하면 `conventions.md`의 시계열 부분만 떼어 직접 둠
 - [`profiles/_template/`](skills/meeting-minutes/profiles/_template/) → `conventions.md`만
 
 - 시계열 `body_mode`(데일리, 정기, 팀이 넣은 경우 리포트) → `conventions-draft.md` 있으면 그것만, 없으면 `conventions.md`. 둘 다 읽지 않음
@@ -188,7 +188,7 @@ skills/meeting-minutes/
 ├── SETUP.md              # 수동 설치
 ├── PROMPT-ONLY.md        # 설치 없이 붙여 넣는 프롬프트
 ├── config.example.yaml   # 설정 템플릿. 기본 profile은 profiles/_template
-├── profiles/             # _template(빈 틀, conventions.md만)과 example-acme(채워진 예시, conventions-draft.md 포함)
+├── profiles/             # _template(빈 틀, conventions.md만)과 example-acme(채워진 예시, lint.yaml 포함)
 ├── references/engine/    # 파이프라인, 작성 원칙, 산출물 템플릿, 도구 연동
 ├── scripts/              # update_install.py, preflight.py 등
 ├── tests/

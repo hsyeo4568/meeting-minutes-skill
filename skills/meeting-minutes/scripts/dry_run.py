@@ -51,6 +51,7 @@ def build_tokmap(cfg: dict) -> dict:
         "slack_channel_id":      g("channels", "slack_channel_id"),
         "slack_user_id":         g("channels", "slack_user_id"),
         "slack_url_base":        g("channels", "slack_url_base"),
+        "slack_bot_dm_id":       g("channels", "slack_bot_dm_id"),
         "language":              g("locale", "language"),
         "business_style":        g("locale", "business_style"),
     }

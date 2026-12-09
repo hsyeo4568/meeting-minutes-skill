@@ -8,6 +8,9 @@ draft id never actually land there.
 This module is fail-closed: an attempted share with missing fields is a
 violation, not a pass. The agent must run it before claiming canvas/gmail
 success — `python scripts/mm_run.py share-check --plan <json> --config config.yaml`.
+Claiming canvas success without slack_user_id on the live ACL — missing
+key, empty list, or bot-only (2026-08-31) — is canvas.user_not_on_acl
++ canvas.false_success. Pre-create dest-check does not require access_user_ids.
 
 Exit 0 = may report success. Exit 8 = blocked; do not claim done.
 """
@@ -33,6 +36,7 @@ CANVAS_MISSING_DEST = "canvas.missing_dest"
 CANVAS_MISSING_ID = "canvas.missing_id"
 CANVAS_UNSOLICITED_CHANNEL = "canvas.unsolicited_channel"
 CANVAS_FALSE_SUCCESS = "canvas.false_success"
+CANVAS_USER_NOT_ON_ACL = "canvas.user_not_on_acl"
 GMAIL_UNCONFIRMED = "gmail.unconfirmed_inbox_claim"
 GMAIL_NO_ID_NO_EML = "gmail.no_id_no_eml"
 GMAIL_ID_LOOKS_LIKE_FILE = "gmail.id_looks_like_file"
@@ -85,11 +89,22 @@ def check_plan(plan: dict) -> list[str]:
         # canvas_id only required when claiming success (dest-check is pre-create).
         if claim and not canvas_id:
             violations.append(CANVAS_MISSING_ID)
+        # Live ACL required only when claiming success. Omit/empty = bot-only.
+        # Dest-check (claim false) must pass without access_user_ids.
+        if claim:
+            acl = (
+                _user_ids(canvas.get("access_user_ids"))
+                if "access_user_ids" in canvas
+                else []
+            )
+            if not slack_user or slack_user not in acl:
+                violations.append(CANVAS_USER_NOT_ON_ACL)
         if claim and (
             CANVAS_BOT_DM in violations
             or CANVAS_MISSING_USER_SHARE in violations
             or CANVAS_MISSING_ID in violations
             or CANVAS_MISSING_DEST in violations
+            or CANVAS_USER_NOT_ON_ACL in violations
         ):
             violations.append(CANVAS_FALSE_SUCCESS)
 
