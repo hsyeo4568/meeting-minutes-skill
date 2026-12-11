@@ -567,6 +567,7 @@ def _bucket(blocks: list[tuple[int, str, str]], omit_lookback: bool = True
     overview, discussion, actions, schedule = [], [], [], []
     title = ""
     bucket = "overview"
+    in_group = False  # an H1 inside the discussion groups the numbered agenda under it
     dests = {
         "overview": overview, "discussion": discussion,
         "actions": actions, "schedule": schedule,
@@ -577,6 +578,12 @@ def _bucket(blocks: list[tuple[int, str, str]], omit_lookback: bool = True
                 overview.append(content)
             continue
         kind = _kind(level, heading)
+        if kind == "title" and bucket == "discussion":
+            in_group = True
+            discussion.append(f"## {heading}")
+            if content.strip():
+                discussion.append(content)
+            continue
         if kind == "title":
             title = heading
             bucket = "overview"
@@ -604,7 +611,7 @@ def _bucket(blocks: list[tuple[int, str, str]], omit_lookback: bool = True
             continue
         if kind == "discussion":
             bucket = "discussion"
-            discussion.append(f"## {heading}")
+            discussion.append(f"{'###' if in_group else '##'} {heading}")
             if content.strip():
                 discussion.append(content)
             continue
