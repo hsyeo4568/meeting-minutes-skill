@@ -374,6 +374,36 @@ def test_render_canvas_demotes_h4_and_list_quotes():
     assert re.search(r"^[ \t]*[-*][ \t]+>", body, re.M) is None
 
 
+def test_render_canvas_keeps_h1_agenda_groups_in_discussion():
+    """An H1 after the discussion starts is an agenda group, not a new title (12/11)."""
+    snap = (
+        "---\n"
+        "date: 2026-12-11\n"
+        "---\n\n"
+        "# 가상 검증\n\n"
+        "## 핵심 논의\n"
+        "- 요약 줄\n\n"
+        "# 가상 그룹A\n\n"
+        "## 1. 안건 가\n"
+        "- 가 내용\n\n"
+        "# 가상 그룹B\n\n"
+        "## 1. 안건 나\n"
+        "- 나 내용\n\n"
+        "## Action Items\n"
+        "- [ ] 할 일\n"
+    )
+    cfg = {"project": {"name": "가상"}, "categories": {"verification": {}}}
+    body, _title = R.render_canvas(snap, "verification", omit_lookback=True, cfg=cfg)
+    disc = body.split("# 논의 내용")[1].split("# Action Items")[0]
+    order = ["## 가상 그룹A", "### 1. 안건 가", "- 가 내용",
+             "## 가상 그룹B", "### 1. 안건 나", "- 나 내용"]
+    pos = [disc.find(s) for s in order]
+    assert -1 not in pos, (order, disc)
+    assert pos == sorted(pos)
+    assert "가상 그룹" not in body.split("# 논의 내용")[0]
+    assert "할 일" in body.split("# Action Items")[1]
+
+
 def test_render_canvas_title_not_english_category_id():
     snap = "---\ndate: 2026-09-01\n---\n\n# leftover h1\n- body\n"
     cfg = {"project": {"name": "ACME 시범사업"}, "categories": {"report": {}}}
