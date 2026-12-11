@@ -42,6 +42,7 @@ FOLDER_TOKENS = (
     ("데일리", "daily"),
     ("외부", "external"),
     ("검증", "verification"),
+    ("실증 분석", "verification"),  # 05_실증 분석 회의 (weekly analysis-item review; 10/11, 10/30 precedent)
     ("내부", "internal"),
 )
 _DATE_RE = re.compile(r"(20\d{2}-\d{2}-\d{2})")
