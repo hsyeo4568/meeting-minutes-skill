@@ -60,9 +60,9 @@ Ship remaps `snapshot_path` only. Ban LLM heading remap. Do not Read the transcr
 **Harness:** dest `python scripts/mm_run.py share-check --plan <plan.json> --config config.yaml` **before create**. After publisher, share-check with `canvas_id` + `access_user_ids` + `openable`. Exit 8 = blocked. Never dest `{{slack_bot_dm_id}}`. dest = `{{slack_user_id}}` (never empty, never `user_ids`-only). No publisher on Exit 8. Strip HTML to that file for mm_run verify — never vault-embed HTML. Ban recrate. Do not say 완료.
 Do not load `RUNTIME-PROTOCOL.md` or `tooling.md` at share unless share-check fails.
 
-## 4a. Topic sync (enforced when `paths.topics_moc` is set)
+## 4a. Topic and work sync (enforced when `paths.topics_moc` / `paths.work_dir` is set)
 
-`ship` exit 7 + `topic_sync.pending` = **not complete, no 완료**. Per topic: `pipeline.md` §6.5, then re-run `ship --already-approved --lease <lease>`.
+`ship` exit 7 + `topic_sync.pending` or `work_sync.pending` = **not complete, no 완료**. Per topic: `pipeline.md` §6.5; per work note: §6.6. Then re-run `ship --already-approved --lease <lease>`.
 
 ## 5. Onboarding (not a runtime read)
 

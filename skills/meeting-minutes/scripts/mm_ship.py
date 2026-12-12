@@ -287,6 +287,32 @@ def _topic_sync_gate(a, cfg: dict, vault_dest: pathlib.Path) -> dict | None:
             "pending": [{"topic": t, "reason": reasons[t]} for t in plan["blocked"]]}
 
 
+def _work_sync_gate(a, cfg: dict, vault_dest: pathlib.Path) -> dict | None:
+    """Work sync as a ledger duty: one blocking item per open work note the minutes touch.
+
+    Returns None when the gate passes (or work_dir is unset), else the pending summary.
+    An item closes once the note cites the minutes outside its generated block; a meeting
+    that moves no work is waived as noise (`mm_run.py manual --waive <id> --reason ...`).
+    """
+    if not T.work_enabled(cfg):
+        return None
+    snap = vault_dest if vault_dest.is_file() else _snapshot(a)
+    body = snap.read_text(encoding="utf-8")
+    pending = T.unresolved_work(cfg, vault_dest.stem, body)
+    plan = T.plan_ledger_changes(_manifest(a), pending, T.WORK_ITEM_RE)
+    by_name = {p["topic"]: p for p in pending}
+    rule = str((cfg.get("paths") or {}).get("work_rule") or "")
+    for entry in plan["add"]:
+        _call(R.cmd_manual, a, add=T.work_item_text(entry, vault_dest.stem, rule))
+    for item_id in plan["done"]:
+        _call(R.cmd_manual, a, done=item_id)
+    if not plan["blocked"]:
+        return None
+    return {"meeting": vault_dest.stem, "rule": rule,
+            "pending": [{k: by_name[t][k] for k in ("topic", "path", "kind", "reason")}
+                        for t in plan["blocked"]]}
+
+
 def _payload(a, cfg: dict, title: str, vault_dest: pathlib.Path, canvas: dict | None,
              status: str, ok: bool, extra: dict | None = None) -> dict:
     artifacts = {}
@@ -371,11 +397,12 @@ def cmd_ship(a) -> int:
             }
             share_extra = extra_ok
         topic_gate = _topic_sync_gate(a, cfg, vault_dest)
-        if topic_gate:
-            out = _payload(a, cfg, title, vault_dest, canvas_info, "publishing", False,
-                           {"topic_sync": topic_gate})
-            R.emit(out, "ship topic sync pending — append timeline lines or waive as noise, "
-                        "then re-run ship --already-approved --lease")
+        work_gate = _work_sync_gate(a, cfg, vault_dest)
+        if topic_gate or work_gate:
+            extra = {k: v for k, v in (("topic_sync", topic_gate), ("work_sync", work_gate)) if v}
+            out = _payload(a, cfg, title, vault_dest, canvas_info, "publishing", False, extra)
+            R.emit(out, "ship topic/work sync pending — append timeline lines, apply the work "
+                        "rule, or waive as noise, then re-run ship --already-approved --lease")
             return 7
         _call(R.cmd_close, a)
         out = _payload(a, cfg, title, vault_dest, canvas_info, "complete", True, share_extra)

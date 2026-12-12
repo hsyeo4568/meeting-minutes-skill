@@ -91,6 +91,15 @@ Parent lookback/materials only. Hemingway-first for **all categories**; parent d
 - **Idempotency (re-run safety):** before appending, grep the topic's `## 타임라인` for this meeting's date + minutes link — if the line already exists, skip (append-only without this check duplicates evidence on every retry/re-run). One meeting = at most one timeline line per topic.
 - **Verify placement, not just presence.** "Appended" is not "appended in the right place": if the chronological heading is missed the line lands at end of file, after the hub sections, and nothing complains — the freshness scanner only checks that the minutes stem appears *somewhere* in the body. Observed 2026-07-29 on two topic notes. After writing, read the file back and confirm the new line sits under the chronological heading (`## 타임라인`, or whatever that note calls it) and in date order among its neighbours. Never leave a bare `관련: [[minutes]]` line after the block — the timeline entry already carries that link.
 
+## 6.6 Work sync (optional)
+
+- **Enforced when enabled.** With `config.paths.work_dir` set (the vault's work layer: workstream, deliverable and deliverable_part notes with a `match` keyword list), `ship` lists every open work note whose `match` phrase occurs in the minutes and that does not cite them outside its generated block (a workstream only when none of its open deliverables matched), mints one blocking ledger item each (`work-sync[<note>]`), and exits 7 until each is resolved. The gate only finds candidates; what to change is the vault's rule at `config.paths.work_rule` (a path inside the vault).
+- Procedure per pending note, then re-run `ship --doc <dest_md> --config config.yaml --user-go --already-approved --lease <lease>`:
+  1. Read the shipped vault note (not the transcript) and the rule file whole, once per ship.
+  2. If the minutes start, change or end that piece of work, apply the rule: it says when to promote a planned note or create a new one (a workstream candidate is how new work is found), what to append and where, which keys and owners may change, and when a deliverable may close. Each note you change cites `[[<minutes stem>]]` outside its generated block — that citation is what resolves the item.
+  3. If they do not (a passing mention, another period's work), waive: `python scripts/mm_run.py manual --doc <dest_md> --config config.yaml --lease <lease> --waive <id> --reason "noise: <why>"`.
+  4. Never edit a generated block or generated keys (the rule names them), never a dashboard the vault regenerates. Do not touch canvas/gmail in this step.
+
 ## 7. Knowledge-graph update (optional)
 
 - Default OFF (see SKILL.md). Do not run unless the user asked or ontology is in the approve plan.

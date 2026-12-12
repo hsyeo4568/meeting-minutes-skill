@@ -17,6 +17,8 @@ paths:
   work_folder: "<ABS PATH TO MEETING SOURCE DIR>"   # {{work_folder}} — raw recordings/xlsx live here
   vault_meetings_subpath: "projects/<slug>/meetings" # {{vault_meetings_subpath}}
   # topics_moc: "topics/_MOC.md"                     # optional — phase 6.5 topic sync registry; omit to skip the phase
+  # work_dir: "work"                                  # optional — phase 6.6 work sync: folder of workstream/deliverable notes (with `match` lists)
+  # work_rule: "rules/work-compile.md"                # with work_dir: the vault's rule for what minutes do to those notes
 
 # Category x deliverable matrix. THIS IS CONFIG — every org meets differently.
 # Keys are category ids; values are deliverable flags. gmail: true|false|optional.

@@ -10,6 +10,13 @@ minutes stem. (Until 2026-12-05 the meeting also had to be newer than the topic'
 `last_updated`; a vault compile pass bumps that date, which silently skipped late ships.)
 
 Enabled only when `config.paths.topics_moc` is set (engine stays portable).
+
+Work sync is the same kind of gate for a vault that keeps a work layer (workstreams,
+deliverables and their parts as notes with a `match` keyword list): a work note is pending
+when the meeting body holds one of its `match` phrases and the note, outside its generated
+block, does not cite the minutes stem. Which notes to create, update or close, and how, is
+the vault's own rule (`config.paths.work_rule`, a path inside the vault); this module only
+lists the candidates. Enabled only when `config.paths.work_dir` is set.
 """
 from __future__ import annotations
 
@@ -21,7 +28,15 @@ import mm_state as S
 
 FRESHNESS_RELPATH = "_vault/scripts/check_topic_freshness.py"
 ITEM_RE = re.compile(r"^topic-sync\[(?P<topic>[^\]]+)\]:")
+WORK_ITEM_RE = re.compile(r"^work-sync\[(?P<topic>[^\]]+)\]:")
 _STEM_DATE = re.compile(r"^(\d{4}-\d{2}-\d{2})")
+WORK_TYPES = ("workstream", "deliverable", "deliverable_part")
+# A closed note takes no new work from a meeting; a new period gets its own note.
+CLOSED_STATUSES = ("ended", "delivered", "superseded", "cancelled", "done", "dropped")
+_FM = re.compile(r"\A---\r?\n(.*?)\r?\n---", re.S)
+# Generated blocks list related records by stem; a stem there is not a citation.
+_GENERATED = re.compile(r"<!-- BEGIN_(?:\w+_)?AUTO -->.*?<!-- END_(?:\w+_)?AUTO -->", re.S)
+_LINK = re.compile(r"\[\[([^\]|#]+)")
 
 
 def enabled(cfg: dict) -> bool:
@@ -74,11 +89,81 @@ def unresolved_topics(cfg: dict, meeting_stem: str, body: str) -> list[dict]:
     return out
 
 
-def topic_items(manifest: dict) -> dict[str, dict]:
-    """topic -> ledger item (manual_required entry) for topic-sync duties already minted."""
+def work_enabled(cfg: dict) -> bool:
+    return bool((cfg.get("paths") or {}).get("work_dir"))
+
+
+def _norm(text: str) -> str:
+    """Case, underscores and runs of spaces do not decide a keyword match."""
+    return re.sub(r"[\s_]+", " ", text).lower()
+
+
+def _as_list(value) -> list[str]:
+    if value is None:
+        return []
+    return [str(v) for v in value] if isinstance(value, list) else [str(value)]
+
+
+def unresolved_work(cfg: dict, meeting_stem: str, body: str) -> list[dict]:
+    """Open work notes this meeting touches that do not cite it yet.
+
+    Each entry: {topic (the note stem), path (vault-relative), kind (its type), reason}.
+    A workstream is listed only when none of its open deliverables matched: a meeting that
+    starts new work names the stream, not a note that exists yet. When a deliverable of that
+    stream matched, the deliverable carries the meeting; listing the stream as well made
+    almost every report meeting waive it as noise.
+    """
+    import yaml  # noqa: PLC0415 — required dependency, imported where it is used
+
+    paths = cfg.get("paths") or {}
+    vault = pathlib.Path(str(paths.get("vault") or ""))
+    root = vault / str(paths.get("work_dir"))
+    if not root.is_dir():
+        raise S.ConfigError(f"work_dir is set but {root} is not a folder — cannot run the work sync gate")
+    text_norm = _norm(body)
+    seen = []
+    for path in sorted(root.rglob("*.md")):
+        raw = path.read_text(encoding="utf-8", errors="replace")
+        m = _FM.match(raw)
+        try:
+            fm = (yaml.safe_load(m.group(1)) if m else None) or {}
+        except yaml.YAMLError:
+            continue
+        if not isinstance(fm, dict) or fm.get("type") not in WORK_TYPES:
+            continue
+        if str(fm.get("status") or "") in CLOSED_STATUSES:
+            continue
+        hits = [k for k in _as_list(fm.get("match")) if k.strip() and _norm(k) in text_norm]
+        if hits:
+            seen.append((path, fm, hits, raw))
+    covered = {m.group(1).strip() for _, fm, _, _ in seen if fm.get("type") == "deliverable"
+               for v in _as_list(fm.get("workstream")) for m in [_LINK.search(v)] if m}
+    out = []
+    for path, fm, hits, raw in seen:
+        if fm.get("type") == "workstream" and path.stem in covered:
+            continue
+        if meeting_stem in _GENERATED.sub("", raw):
+            continue
+        out.append({"topic": path.stem, "path": path.relative_to(vault).as_posix(),
+                    "kind": str(fm.get("type")),
+                    "reason": f"match {hits[:3]} hit; minutes not cited"})
+    return out
+
+
+def work_item_text(entry: dict, stem: str, work_rule: str = "") -> str:
+    """Ledger text for one work duty: apply the vault's rule to that note, or waive."""
+    rule = work_rule or "the vault's work rule"
+    return (f"work-sync[{entry['topic']}]: apply {rule} to {entry['path']} ({entry['kind']}) — "
+            f"if [[{stem}]] starts, changes or ends that work, update the notes citing it; "
+            f"else waive as noise ({entry['reason']})")
+
+
+def topic_items(manifest: dict, item_re: re.Pattern = ITEM_RE) -> dict[str, dict]:
+    """topic -> ledger item (manual_required entry) for topic-sync duties already minted
+    (work-sync duties with `item_re=WORK_ITEM_RE`)."""
     found = {}
     for item in manifest.get("manual_required", []):
-        m = ITEM_RE.match(item.get("text", ""))
+        m = item_re.match(item.get("text", ""))
         if m:
             found[m.group("topic")] = item
     return found
@@ -92,13 +177,14 @@ def item_text(topic: str, stem: str, reason: str, topics_moc: str = "") -> str:
             f"{note}, or waive as noise ({reason})")
 
 
-def plan_ledger_changes(manifest: dict, pending: list[dict]) -> dict[str, list]:
+def plan_ledger_changes(manifest: dict, pending: list[dict],
+                        item_re: re.Pattern = ITEM_RE) -> dict[str, list]:
     """What ship must do to the ledger: mint items, and close those now resolved.
 
     Waived (done) items stay done — an explicit noise decision is never re-opened.
     Returns {"add": [pending entries], "done": [item ids], "blocked": [topic names]}.
     """
-    items = topic_items(manifest)
+    items = topic_items(manifest, item_re)
     pending_names = {p["topic"] for p in pending}
     add = [p for p in pending if p["topic"] not in items]
     done = [it["id"] for t, it in items.items() if not it["done"] and t not in pending_names]
