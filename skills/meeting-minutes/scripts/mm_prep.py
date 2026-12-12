@@ -437,6 +437,14 @@ def _people_additions(meta, extra, parsed, body, cfg) -> dict[str, str]:
     return out
 
 
+def _b2c_only_names(cfg: dict) -> set[str]:
+    paths = cfg.get("paths") or {}
+    vault = paths.get("vault")
+    if not vault:
+        return set()
+    return FM.b2c_only_names(pathlib.Path(vault), str(paths.get("b2c_subpath") or FM.B2C_SUBPATH))
+
+
 def cmd_sync_fm(doc: pathlib.Path, cfg: dict) -> int:
     """Idempotent: fills only empty keys, so a re-run after approve keeps the source hash."""
     doc = doc.resolve()
@@ -481,6 +489,23 @@ def cmd_sync_fm(doc: pathlib.Path, cfg: dict) -> int:
         meta[key] = value
         if key not in order:
             order.append(key)
+    # Empty action_items / decisions are filled from the body; an author's value is never overwritten.
+    for key, derived in (("action_items", FM.derive_action_items(body)),
+                         ("decisions", FM.derive_decisions(body))):
+        if derived and (_is_empty(meta.get(key), extra.get(key)) or meta.get(key) == "[]"):
+            extra.pop(key, None)
+            meta[key] = FM.render_list(derived)
+            if key not in order:
+                order.append(key)
+    # A link whose only card is a B2C customer card must name the card (Obsidian ignores aliases).
+    b2c = _b2c_only_names(cfg)
+    if b2c:
+        for key in ("chair", "attendees", "attendees_present", "attendees_absent", "mentioned"):
+            if key in meta:
+                meta[key] = FM.rewrite_b2c_links(meta[key], b2c)
+                if key in extra:
+                    extra[key] = [FM.rewrite_b2c_links(line, b2c) for line in extra[key]]
+        body = FM.rewrite_b2c_links(body, b2c)
     lines = ["---"]
     for k in order:
         lines.append(f"{k}: {meta[k]}")

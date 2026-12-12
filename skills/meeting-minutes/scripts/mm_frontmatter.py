@@ -140,3 +140,137 @@ def parse_block(lines: list[str]) -> dict:
     except yaml.YAMLError:
         return {}
     return data if isinstance(data, dict) else {}
+
+
+# --- Derived action_items / decisions (2026-12-11) -------------------------------------
+# Minutes written since mid-October ship `action_items: []` and `decisions: []` while the
+# body holds both, so `bases/Action Items Tracker.base` (type: meeting, action_items
+# non-empty) and `bases/Meeting Log.base` (counts) went blank. sync-fm fills empty values
+# from the body; a value an author wrote is never overwritten.
+ACTION_MAX = 100
+DECISION_MAX = 120
+_H2 = re.compile(r"^##\s+(.*\S)\s*$")
+_H3 = re.compile(r"^###\s+(.*\S)\s*$")
+# Any one-character status counts: minutes from June-August mark done items `[O]`, and
+# Obsidian Tasks uses `[-]`, `[/]` and others. `[[link]]` never matches (two brackets).
+_CHECKBOX = re.compile(r"^\s*[-*]\s+\[[^\]\n]\]\s*(.*\S)\s*$")
+# `- 결정: …`, `- **결정**: …`, `**결정**: …`, `* 결정: …`, `> 결정: …`; `낙찰량 결정: …` is not a decision line.
+_DECISION = re.compile(r"^\s*(?:[-*>]\s+)*\**결정\**\s*:\s*\**\s*(.*\S)\s*$")
+_WIKI_PLAIN = re.compile(r"\[\[([^\]|\n]*)(?:\|([^\]\n]*))?\]\]")
+
+
+def plain_text(text: str) -> str:
+    """Backticks, bold and wikilink brackets stripped to plain text, whitespace collapsed."""
+    text = _WIKI_PLAIN.sub(lambda m: m.group(2) or m.group(1).split("#")[0], text)
+    text = text.replace("`", "").replace("**", "")
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _cap(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def _body_lines(body: str) -> list[str]:
+    """Body lines outside code fences."""
+    out, fence = [], False
+    for line in body.replace("\r\n", "\n").split("\n"):
+        if _FENCE.match(line):
+            fence = not fence
+            continue
+        if not fence:
+            out.append(line)
+    return out
+
+
+def derive_action_items(body: str) -> list[str]:
+    """`"<org>: <text>"` per `- [ ]`/`- [x]` line under `## Action Items`; org = nearest `###`."""
+    items: list[str] = []
+    inside, org = False, ""
+    for line in _body_lines(body):
+        h2 = _H2.match(line)
+        if h2:
+            inside = h2.group(1).strip().lower() == "action items"
+            org = ""
+            continue
+        if not inside:
+            continue
+        h3 = _H3.match(line)
+        if h3:
+            org = plain_text(h3.group(1))
+            continue
+        box = _CHECKBOX.match(line)
+        if not box:
+            continue
+        text = plain_text(box.group(1))
+        if text:
+            items.append(_cap(f"{org}: {text}" if org else text, ACTION_MAX))
+    return items
+
+
+def derive_decisions(body: str) -> list[str]:
+    """Text after `결정:` of each decision line, capped at DECISION_MAX."""
+    out = []
+    for line in _body_lines(body):
+        m = _DECISION.match(line)
+        if m:
+            text = plain_text(m.group(1))
+            if text:
+                out.append(_cap(text, DECISION_MAX))
+    return out
+
+
+def render_list(items: list[str]) -> str:
+    return "[" + ", ".join(yaml_scalar(i) for i in items) + "]"
+
+
+# --- B2C customer cards: `[[B2C-<이름>|<이름>]]` ----------------------------------------
+# Obsidian does not resolve aliases, so `[[강가상]]` is dead when the only card is
+# `b2c/customers/B2C-강가상.md`. A name that has a card elsewhere (org/people) resolves
+# on its own and stays as written.
+B2C_SUBPATH = "b2c/customers"
+B2C_PREFIX = "B2C-"
+_SKIP_DIRS = {".git", "node_modules", ".obsidian", ".trash"}
+_NOTE_LINK = re.compile(r"\[\[([^\]|#\n]+?)(#[^\]|\n]*)?(?:\|([^\]\n]*))?\]\]")
+
+
+def b2c_only_names(vault: pathlib.Path, subpath: str = B2C_SUBPATH) -> set[str]:
+    """Names whose only card is a B2C customer card (no `<name>.md` anywhere else)."""
+    vault = pathlib.Path(vault)
+    root = vault / subpath
+    if not root.is_dir():
+        return set()
+    names = {p.stem[len(B2C_PREFIX):] for p in root.glob(f"{B2C_PREFIX}*.md") if len(p.stem) > len(B2C_PREFIX)}
+    if not names:
+        return set()
+    taken: set[str] = set()
+    for p in vault.rglob("*.md"):
+        if p.stem in names and not _SKIP_DIRS.intersection(p.relative_to(vault).parts):
+            taken.add(p.stem)
+    return names - taken
+
+
+def rewrite_b2c_links(text: str, names: set[str]) -> str:
+    """`[[이름]]` / `[[이름|…]]` -> `[[B2C-이름|이름]]` for names in `names`; others untouched.
+
+    Code fences and code spans are left alone (a link there is not a link).
+    """
+    if not names:
+        return text
+
+    def repl(m: re.Match) -> str:
+        name = m.group(1).strip()
+        if name not in names:
+            return m.group(0)
+        return f"[[{B2C_PREFIX}{name}{m.group(2) or ''}|{name}]]"
+
+    out, fence = [], False
+    for line in text.split("\n"):
+        if _FENCE.match(line):
+            fence = not fence
+            out.append(line)
+        elif fence:
+            out.append(line)
+        else:
+            parts = re.split(r"(`[^`\n]*`)", line)
+            out.append("".join(p if i % 2 else _NOTE_LINK.sub(repl, p) for i, p in enumerate(parts)))
+    return "\n".join(out)
