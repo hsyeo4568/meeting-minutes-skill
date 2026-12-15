@@ -547,7 +547,7 @@ def _kind(level: int, title: str) -> str:
         return "lookback"
     if re.match(r"^핵심\s*논의$", t):
         return "disc_banner"
-    if re.match(r"^\d+\.", t):
+    if re.match(r"^(?:[A-Z]-)?\d+\.", t):  # `1.` or grouped `A-1.` / `B-3.`
         return "discussion"
     if re.match(r"^Action Items$", t, re.I):
         return "actions"
